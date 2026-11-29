@@ -1,0 +1,24 @@
+{
+  "name": "whatsapp-job-filter",
+  "version": "1.0.0",
+  "description": "Scans WhatsApp job groups, scores each posting against your CV with a local LLM, and emails a ranked daily digest",
+  "main": "index.js",
+  "type": "module",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "list-groups": "node list-groups.js",
+    "backfill": "node backfill.js",
+    "daily": "node backfill.js --daily",
+    "test": "node --test test/",
+    "eval": "node eval/scoring-eval.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "nodemailer": "^10.4.0",
+    "qrcode-terminal": "^0.12.0",
+    "whatsapp-web.js": "^1.34.7"
+  }
+}

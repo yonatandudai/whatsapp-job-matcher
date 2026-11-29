@@ -1,0 +1,19 @@
+# --- Secrets & private data: NEVER commit these ---
+# Gmail app password and personal config
+.env
+# WhatsApp linked-device session: anyone with this folder can read your WhatsApp
+.wwebjs_auth/
+.wwebjs_cache/
+# Your real CV-based profile (an example is committed instead)
+candidate-profile.txt
+
+# --- Runtime state ---
+seen-messages.json
+backfill-matches.json
+logs/
+
+# --- Dependencies / tooling ---
+node_modules/
+.claude/
+.vscode/
+*.log

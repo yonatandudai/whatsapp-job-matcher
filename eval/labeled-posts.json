@@ -1,0 +1,22 @@
+[
+  { "expected": 5, "title": "Junior Full Stack Developer", "level": "Junior" },
+  { "expected": 5, "title": "Junior React Developer", "level": "Junior" },
+  { "expected": 5, "title": "Junior Backend Developer (Node.js)", "level": "Junior" },
+  { "expected": 5, "title": "מפתח/ת React Native", "level": "Junior" },
+  { "expected": 5, "title": "Full-Stack Developer - React & MongoDB", "level": "Junior" },
+  { "expected": 4, "title": "Junior Full Stack PHP", "level": "Junior" },
+  { "expected": 4, "title": "Junior Java Developer", "level": "Junior" },
+  { "expected": 4, "title": "מפתח.ת AI ג׳וניור.ית", "level": "Junior" },
+  { "expected": 4, "title": "Junior Data Analyst", "level": "Junior" },
+  { "expected": 4, "title": "Junior .NET Developer", "level": "Junior" },
+  { "expected": 3, "title": "Junior Embedded Software Engineer", "level": "Junior" },
+  { "expected": 3, "title": "Junior QA Engineer", "level": "Junior" },
+  { "expected": 3, "title": "Junior QA Automation Engineer", "level": "Junior" },
+  { "expected": 2, "title": "Backend Developer", "level": "Mid", "body": "Requirements: 4+ years of backend development experience." },
+  { "expected": 2, "title": "Manual QA Tester", "level": "Junior", "body": "Manual testing only, no coding required." },
+  { "expected": 1, "title": "Senior Backend Engineer", "level": "Senior", "body": "6+ years of experience with Java and Kafka." },
+  { "expected": 1, "title": "Team Lead - Frontend", "level": "Senior" },
+  { "expected": 1, "title": "Hardware Engineer - PCB Design", "level": "Junior" },
+  { "expected": "filtered", "title": "Backend Intern", "level": "Student" },
+  { "expected": "filtered", "title": "Software Development Student", "level": "Student" }
+]

@@ -1,0 +1,374 @@
+// Scans your target groups, classifies each message, and emails a digest of
+// matches. Two modes:
+//
+//   node backfill.js          Manual backfill: each group's unread messages
+//                             (or its last BACKFILL_LIMIT if none are unread).
+//
+//   node backfill.js --daily  Unattended daily run (used by the scheduled
+//                             task): recent messages not yet seen, from the
+//                             last DAILY_MAX_AGE_DAYS days, regardless of
+//                             whether you've read them on your phone. Never
+//                             waits for a QR scan - emails you instead.
+import "dotenv/config";
+import fs from "fs";
+import path from "path";
+import { spawn } from "child_process";
+import wwebjs from "whatsapp-web.js";
+const { Client, LocalAuth } = wwebjs;
+import qrcode from "qrcode-terminal";
+import { classifyMessage } from "./classifier.js";
+import { sendDigestEmail, sendAlertEmail } from "./mailer.js";
+import { listGroups, fetchGroupMessages, messageKey } from "./wa-groups.js";
+
+const DAILY = process.argv.includes("--daily");
+
+// In daily mode output goes to a log file, so prefix every line with a time.
+if (DAILY) {
+  for (const level of ["log", "warn", "error"]) {
+    const orig = console[level].bind(console);
+    console[level] = (...args) => orig(`[${new Date().toLocaleString("en-GB")}]`, ...args);
+  }
+}
+
+const TARGET_GROUP_NAMES = (process.env.TARGET_GROUP_NAMES || "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+// How many messages back to pull per group when NOT using unread-only mode,
+// or for a group with 0 unread in unread-only mode.
+// WhatsApp Web only has access to whatever history your phone has
+// synced/cached - if a group has fewer messages available than this,
+// you'll just get however many exist.
+const BACKFILL_LIMIT = parseInt(process.env.BACKFILL_LIMIT || "500", 10);
+
+// Manual mode only. If true (default), only fetch each group's actual unread
+// messages (however many that is) instead of a fixed BACKFILL_LIMIT. A group
+// with 0 unread falls back to its last BACKFILL_LIMIT messages.
+const UNREAD_ONLY = process.env.UNREAD_ONLY !== "false";
+
+// Daily mode: how many recent messages to look at per group, and how old a
+// message may be. Already-seen messages are skipped, so in practice only
+// what arrived since the last run is classified. The age cap stops a first
+// daily run (or one after a long gap) from digging up stale postings.
+const DAILY_FETCH_LIMIT = parseInt(process.env.DAILY_FETCH_LIMIT || "400", 10);
+const DAILY_MAX_AGE_DAYS = parseFloat(process.env.DAILY_MAX_AGE_DAYS || "3");
+
+// Safety net for unattended runs: give up after this long instead of hanging.
+const MAX_RUN_HOURS = parseFloat(process.env.MAX_RUN_HOURS || "4");
+
+// Stop classifying after this many Ollama failures in a row (Ollama down).
+const MAX_CONSECUTIVE_ERRORS = 3;
+
+const OLLAMA_URL = process.env.OLLAMA_URL || "http://localhost:11434/api/generate";
+
+const SEEN_FILE = path.join(import.meta.dirname, "seen-messages.json");
+let seenIds = new Set();
+if (fs.existsSync(SEEN_FILE)) {
+  try {
+    seenIds = new Set(JSON.parse(fs.readFileSync(SEEN_FILE, "utf8")));
+  } catch (_) {
+    seenIds = new Set();
+  }
+}
+
+function saveSeen() {
+  const arr = Array.from(seenIds).slice(-20000);
+  fs.writeFileSync(SEEN_FILE, JSON.stringify(arr));
+}
+
+// Matches are written to disk as soon as they're found, so an interrupted run
+// (crash, Ctrl+C, sleep) doesn't lose them. The next run picks them up and
+// includes them in its digest; the file is deleted once the email is sent.
+const MATCHES_FILE = path.join(import.meta.dirname, "backfill-matches.json");
+function loadPendingMatches() {
+  if (!fs.existsSync(MATCHES_FILE)) return [];
+  try {
+    return JSON.parse(fs.readFileSync(MATCHES_FILE, "utf8"));
+  } catch (_) {
+    return [];
+  }
+}
+function savePendingMatches(matches) {
+  fs.writeFileSync(MATCHES_FILE, JSON.stringify(matches, null, 2));
+}
+
+const client = new Client({
+  authStrategy: new LocalAuth({ dataPath: ".wwebjs_auth" }),
+  // protocolTimeout: loading hundreds of older messages from your phone can
+  // take several minutes; puppeteer's default (3 min) is too short for that.
+  puppeteer: { headless: true, args: ["--no-sandbox"], protocolTimeout: 10 * 60 * 1000 },
+});
+
+// Always close the WhatsApp browser before exiting - leaving it running
+// blocks the next run ("The browser is already running for ...").
+let shuttingDown = false;
+async function shutdown(code) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  try {
+    await Promise.race([client.destroy(), new Promise((r) => setTimeout(r, 15000))]);
+  } catch (_) {
+    // already closed / never opened
+  }
+  process.exit(code);
+}
+
+// Send an alert email; never let a failing alert crash the shutdown path.
+async function alert(subject, text) {
+  console.error(`ALERT: ${subject}`);
+  try {
+    await sendAlertEmail(subject, text);
+  } catch (err) {
+    console.error("Could not send alert email:", err.message);
+  }
+}
+
+if (DAILY) {
+  setTimeout(async () => {
+    await alert(
+      `Daily run stopped after ${MAX_RUN_HOURS} hours`,
+      `The daily job scan ran longer than ${MAX_RUN_HOURS} hours and was stopped. ` +
+        `Matches found so far are saved and will be included in the next run's email. ` +
+        `See logs/daily.log in the project folder for details.`
+    );
+    await shutdown(3);
+  }, MAX_RUN_HOURS * 60 * 60 * 1000).unref();
+}
+
+client.on("qr", async (qr) => {
+  if (DAILY) {
+    // Nobody is there to scan it - tell the user and stop.
+    await alert(
+      "WhatsApp login expired - please re-link",
+      "The daily job scan could not log in to WhatsApp: the linked-device session has expired.\n\n" +
+        "To fix it, open a terminal in the project folder and run:\n\n" +
+        "    npm run list-groups\n\n" +
+        "then scan the QR code with WhatsApp on your phone (Settings > Linked devices > Link a device). " +
+        "The next daily run will work again after that."
+    );
+    await shutdown(2);
+    return;
+  }
+  console.log("Scan this QR code with WhatsApp (Linked Devices > Link a Device):\n");
+  qrcode.generate(qr, { small: true });
+});
+
+client.on("auth_failure", async (msg) => {
+  if (DAILY) {
+    await alert(
+      "WhatsApp login failed",
+      `WhatsApp rejected the saved login (${msg}). Run \`npm run list-groups\` in the project folder and scan the QR code again.`
+    );
+  } else {
+    console.error("Auth failure:", msg);
+  }
+  await shutdown(2);
+});
+
+client.on("disconnected", (reason) => console.error("WhatsApp disconnected:", reason));
+
+async function ollamaIsUp() {
+  try {
+    const base = new URL(OLLAMA_URL).origin;
+    const res = await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(10000) });
+    return res.ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+// If Ollama isn't running, start it ourselves and wait for it.
+//
+// Needed for the 3 AM run: after Windows restarts for an update, the laptop
+// can go back to sleep before Windows launches its startup apps, so Ollama
+// may not be running yet when the task wakes the machine. (Happened on
+// 2026-11-15: the scan checked at 3:01, Windows started Ollama at 3:06.)
+//
+// We start the server binary (`ollama.exe serve`) directly, not the tray app
+// ("ollama app.exe"): launched hidden from a background process, the tray
+// app's own server child died immediately, while `serve` comes up in seconds.
+// The tray app attaches to an already-running server when it starts later.
+const OLLAMA_EXE_PATH =
+  process.env.OLLAMA_EXE_PATH ||
+  path.join(process.env.LOCALAPPDATA || "", "Programs", "Ollama", "ollama.exe");
+const OLLAMA_START_WAIT_SECONDS = 180;
+
+async function ensureOllama() {
+  if (await ollamaIsUp()) return true;
+
+  if (!fs.existsSync(OLLAMA_EXE_PATH)) {
+    console.warn(`Ollama isn't running and wasn't found at ${OLLAMA_EXE_PATH} - can't start it.`);
+    return false;
+  }
+  console.log("Ollama isn't running - starting it...");
+  try {
+    // Detached so the server keeps running after this scan exits.
+    spawn(OLLAMA_EXE_PATH, ["serve"], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+  } catch (err) {
+    console.warn("Could not start Ollama:", err.message);
+    return false;
+  }
+
+  const deadline = Date.now() + OLLAMA_START_WAIT_SECONDS * 1000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 5000));
+    if (await ollamaIsUp()) {
+      console.log("Ollama is up.");
+      return true;
+    }
+  }
+  return false;
+}
+
+// WhatsApp Web can fire "ready" more than once (e.g. when the page reloads
+// while syncing). Without this guard, a second copy of the loop starts in
+// parallel and both compete for Ollama.
+let started = false;
+
+client.on("ready", async () => {
+  if (started) return;
+  started = true;
+  try {
+    await run();
+    await shutdown(0);
+  } catch (err) {
+    console.error("Run failed:", err.stack || err.message);
+    if (DAILY) {
+      await alert("Daily run failed", `The daily job scan crashed:\n\n${err.stack || err.message}\n\nSee logs/daily.log for details.`);
+    }
+    await shutdown(1);
+  }
+});
+
+async function run() {
+  console.log(DAILY ? "Connected. Starting daily scan..." : "Connected. Starting backfill...");
+  console.log("(This only reads messages - it will not mark them as read.)\n");
+
+  if (TARGET_GROUP_NAMES.length === 0) {
+    throw new Error("TARGET_GROUP_NAMES is empty in .env - run `npm run list-groups` first.");
+  }
+
+  if (!(await ensureOllama())) {
+    const text =
+      `Ollama isn't reachable at ${OLLAMA_URL}, and starting it automatically didn't work ` +
+      `(waited ${OLLAMA_START_WAIT_SECONDS / 60} minutes), so no messages could be classified. ` +
+      `Nothing was marked as seen - the next run will pick these messages up. ` +
+      `Check that Ollama opens normally (it sits in the system tray), and see logs/daily.log.`;
+    if (DAILY) await alert("Ollama not running - daily scan skipped", text);
+    else console.error(text);
+    return;
+  }
+
+  const groups = await listGroups(client);
+  const allMatches = loadPendingMatches();
+  if (allMatches.length > 0) {
+    console.log(`Resuming: ${allMatches.length} match(es) saved from an interrupted run will be included.\n`);
+  }
+
+  const minTimestamp = DAILY ? Date.now() / 1000 - DAILY_MAX_AGE_DAYS * 86400 : 0;
+  let consecutiveErrors = 0;
+  let ollamaFailed = false;
+  let classified = 0;
+
+  for (const groupName of TARGET_GROUP_NAMES) {
+    if (ollamaFailed) break;
+    const group = groups.find((g) => g.name === groupName);
+    if (!group) {
+      console.warn(`Group "${groupName}" not found - skipping. (Run \`npm run list-groups\` to check the exact name.)`);
+      continue;
+    }
+
+    let limit = BACKFILL_LIMIT;
+    if (DAILY) {
+      limit = DAILY_FETCH_LIMIT;
+      console.log(`Fetching recent messages from "${groupName}" (last ${DAILY_MAX_AGE_DAYS} days, up to ${limit})...`);
+    } else if (UNREAD_ONLY && group.unreadCount > 0) {
+      limit = group.unreadCount;
+      console.log(`"${groupName}" has ${limit} unread message(s). Fetching...`);
+    } else if (UNREAD_ONLY) {
+      // Nothing unread here - fall back to recent history so the group
+      // still gets scanned instead of skipped.
+      console.log(`No unread messages in "${groupName}" - scanning its last ${limit} messages instead...`);
+    } else {
+      console.log(`Fetching up to ${limit} messages from "${groupName}"...`);
+    }
+
+    const fetched = await fetchGroupMessages(client, group.id, limit);
+    const messages = fetched.filter(
+      (m) => !seenIds.has(messageKey(m)) && (m.timestamp || 0) >= minTimestamp
+    );
+    console.log(`  Got ${fetched.length} messages, ${messages.length} new. Classifying...`);
+
+    let matchCount = 0;
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i];
+      const id = messageKey(msg);
+      const text = msg.body || "";
+      const result = await classifyMessage(text);
+
+      if (result.error) {
+        // Not judged - leave it unseen so the next run retries it.
+        consecutiveErrors++;
+        if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+          ollamaFailed = true;
+          const note =
+            `Ollama failed ${MAX_CONSECUTIVE_ERRORS} times in a row (last error: ${result.errorMessage}). ` +
+            `Stopped classifying; unprocessed messages will be retried on the next run.`;
+          console.error(note);
+          if (DAILY) await alert("Ollama errors - daily scan stopped early", note);
+          break;
+        }
+        continue;
+      }
+      consecutiveErrors = 0;
+      classified++;
+
+      if (result.relevant) {
+        matchCount++;
+        allMatches.push({
+          title: result.title,
+          reason: result.reason,
+          fit_score: result.fit_score,
+          text,
+          group: groupName,
+          timestamp: new Date(msg.timestamp * 1000).toLocaleString("en-GB"),
+        });
+        savePendingMatches(allMatches);
+        console.log(`  Match: ${result.title || "(untitled)"} (fit ${result.fit_score})`);
+      }
+
+      // Mark seen only after classifying, and save every message: each Ollama
+      // call takes ~20s+, so an interruption loses at most the one in flight.
+      seenIds.add(id);
+      saveSeen();
+
+      if ((i + 1) % 10 === 0) {
+        console.log(`  ...${i + 1}/${messages.length} processed`);
+      }
+    }
+
+    console.log(`  Done with "${groupName}": ${matchCount} relevant match(es).\n`);
+  }
+
+  saveSeen();
+  console.log(`Classified ${classified} message(s) in total.`);
+
+  if (allMatches.length === 0) {
+    console.log("No relevant matches found.");
+    return;
+  }
+
+  // Best fit first across the whole digest, not just within each email.
+  allMatches.sort((a, b) => (b.fit_score || 0) - (a.fit_score || 0));
+  console.log(`Sending digest email with ${allMatches.length} total match(es)...`);
+  // Gmail digests can get unwieldy if huge - split into chunks of 25.
+  const CHUNK = 25;
+  for (let i = 0; i < allMatches.length; i += CHUNK) {
+    await sendDigestEmail(allMatches.slice(i, i + CHUNK));
+  }
+  fs.rmSync(MATCHES_FILE, { force: true }); // sent - don't resend next run
+  console.log("Done. Check your inbox.");
+}
+
+client.initialize();

@@ -1,0 +1,27 @@
+Full-Stack Developer, actively seeking a junior Full-Stack Developer role (also open to backend, frontend/mobile and data roles).
+
+Copy this file to candidate-profile.txt and replace it with your own background.
+The FIRST LINE is what the classifier uses as the candidate summary, so keep it
+a one-sentence description of who you are and what you're looking for.
+The rest is for your own reference (and for tuning the scoring scale in
+classifier.js to your priorities).
+
+Summary:
+BSc Computer Science graduate, full-stack bootcamp graduate, ~1 year of
+experience across an internship and a research assistant role.
+
+Skills:
+- JavaScript, TypeScript, React, React Native, Node.js, Express, MongoDB, SQL
+- Python, Java, C/C++
+- Git, Jira, Linux, AWS
+
+Target roles (priority order):
+1. Full-Stack Developer (React / Node.js / MongoDB)
+2. Backend Developer (Node.js or Python)
+3. Frontend or Mobile Developer (React / React Native)
+4. Data Analyst / Data Engineer
+5. AI/ML-adjacent roles
+6. QA automation (junior level)
+7. Embedded software (junior level)
+
+Seniority: Junior / entry level.
