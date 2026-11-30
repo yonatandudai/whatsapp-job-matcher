@@ -135,9 +135,17 @@ in a real digest got the same 3/5 score.
   `PATCH /api/jobs/:id/feedback`, `GET /api/stats`, `GET /api/groups`.
 - **Storage:** behind a small store interface with two implementations —
   **MongoDB** when `MONGODB_URI` is set, and an **in-memory store** seeded
-  with sample data otherwise. The public demo uses the in-memory store, so it
-  runs without a database (feedback resets when the server restarts).
-- **Tests:** API tests run the real Express app over HTTP
+  with sample data otherwise. The nightly scan writes every scored posting to
+  MongoDB Atlas ([dashboard-sync.js](dashboard-sync.js)).
+- **Privacy-safe public mode:** the postings come from private WhatsApp
+  groups, so the public deployment (`PUBLIC_MODE=true`) wraps the store in a
+  read-only view ([public-view.js](dashboard/server/public-view.js)). It returns
+  only an allowlist of fields (no message text or links), masks phone numbers,
+  emails and URLs, replaces group names with aliases and message ids with
+  hashes, searches only the visible fields so hidden text can't be probed, and
+  connects with a read-only database user.
+- **Tests:** API tests run the real Express app over HTTP, including checks
+  that planted contact details never appear in public responses
   ([dashboard/test/](dashboard/test/)); CI also type-checks and builds the client.
 
 ```bash
@@ -151,7 +159,7 @@ cd client && npm run dev       # terminal 2 -> http://localhost:5173
 ```
 
 Deployment: [render.yaml](render.yaml) deploys it as one free Render web
-service (API + built client).
+service (API + built client) in public mode, reading from MongoDB Atlas.
 
 ## Setup
 

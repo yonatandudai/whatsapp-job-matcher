@@ -11,7 +11,7 @@ export function createApp(store, { clientDir } = {}) {
   // Wrap async handlers so rejected promises reach the error handler.
   const route = (fn) => (req, res, next) => Promise.resolve(fn(req, res)).catch(next);
 
-  app.get("/api/health", (req, res) => res.json({ ok: true, store: store.name }));
+  app.get("/api/health", (req, res) => res.json({ ok: true, store: store.name, readOnly: Boolean(store.readOnly) }));
 
   app.get(
     "/api/jobs",
@@ -31,6 +31,7 @@ export function createApp(store, { clientDir } = {}) {
   app.patch(
     "/api/jobs/:id/feedback",
     route(async (req, res) => {
+      if (store.readOnly) return res.status(403).json({ error: "This dashboard is read-only" });
       const body = req.body ?? {};
       if (!("feedback" in body) || !FEEDBACK_VALUES.includes(body.feedback)) {
         throw new ValidationError('feedback must be "relevant", "not_relevant" or null');

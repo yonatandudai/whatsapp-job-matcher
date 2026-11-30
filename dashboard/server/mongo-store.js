@@ -18,12 +18,16 @@ export function toMongoQuery({ minScore, group, q, feedback }) {
   return query;
 }
 
-export async function createMongoStore(uri, dbName = "job-matcher", clientOptions = {}) {
+// `readOnly` skips index creation, so a database user with read-only rights
+// (the public deployment's) can connect.
+export async function createMongoStore(uri, dbName = "job-matcher", clientOptions = {}, { readOnly = false } = {}) {
   const client = new MongoClient(uri, clientOptions);
   await client.connect();
   const jobs = client.db(dbName).collection("jobs");
-  await jobs.createIndex({ id: 1 }, { unique: true });
-  await jobs.createIndex({ fitScore: -1, postedAt: -1 });
+  if (!readOnly) {
+    await jobs.createIndex({ id: 1 }, { unique: true });
+    await jobs.createIndex({ fitScore: -1, postedAt: -1 });
+  }
 
   const noMongoId = { projection: { _id: 0 } };
 

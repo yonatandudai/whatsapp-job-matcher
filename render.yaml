@@ -1,6 +1,10 @@
-# Render Blueprint for the public dashboard demo (https://render.com).
+# Render Blueprint for the public dashboard (https://render.com).
 # One free web service serves both the API and the built React app.
-# Without MONGODB_URI it runs on the in-memory store with sample data.
+#
+# It reads the real postings from MongoDB Atlas in PUBLIC_MODE: read-only, with
+# message text, links, contact details and group names hidden
+# (dashboard/server/public-view.js). Give it a database user with READ-ONLY
+# rights. Without MONGODB_URI it falls back to the sample data.
 services:
   - type: web
     name: whatsapp-job-matcher-demo
@@ -13,3 +17,7 @@ services:
     envVars:
       - key: NODE_VERSION
         value: 20.18.0
+      - key: PUBLIC_MODE
+        value: "true"
+      - key: MONGODB_URI
+        sync: false # Render asks for the value when you apply the Blueprint

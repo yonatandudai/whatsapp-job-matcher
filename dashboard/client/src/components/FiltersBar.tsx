@@ -3,6 +3,7 @@ import type { FeedbackFilter, Filters } from "../types";
 interface Props {
   filters: Filters;
   groups: string[];
+  showFeedback: boolean;
   onChange: (filters: Filters) => void;
   onReset: () => void;
 }
@@ -14,7 +15,7 @@ const FEEDBACK_OPTIONS: { value: FeedbackFilter; label: string }[] = [
   { value: "not_relevant", label: "Not relevant" },
 ];
 
-export function FiltersBar({ filters, groups, onChange, onReset }: Props) {
+export function FiltersBar({ filters, groups, showFeedback, onChange, onReset }: Props) {
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) => onChange({ ...filters, [key]: value });
 
   return (
@@ -37,7 +38,7 @@ export function FiltersBar({ filters, groups, onChange, onReset }: Props) {
       <input
         className="search"
         type="search"
-        placeholder="Search title, company, text…"
+        placeholder={showFeedback ? "Search title, company, text…" : "Search title or reason…"}
         aria-label="Search"
         dir="auto"
         value={filters.q}
@@ -53,17 +54,19 @@ export function FiltersBar({ filters, groups, onChange, onReset }: Props) {
         ))}
       </select>
 
-      <select
-        aria-label="Feedback"
-        value={filters.feedback}
-        onChange={(e) => set("feedback", e.target.value as FeedbackFilter)}
-      >
-        {FEEDBACK_OPTIONS.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
+      {showFeedback && (
+        <select
+          aria-label="Feedback"
+          value={filters.feedback}
+          onChange={(e) => set("feedback", e.target.value as FeedbackFilter)}
+        >
+          {FEEDBACK_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      )}
 
       <button type="button" className="link-button" onClick={onReset}>
         Reset

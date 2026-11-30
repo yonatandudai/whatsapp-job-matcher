@@ -26,10 +26,14 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDemo, setIsDemo] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
 
   useEffect(() => {
     fetchHealth()
-      .then((h) => setIsDemo(h.store === "memory"))
+      .then((h) => {
+        setIsDemo(h.store === "memory");
+        setReadOnly(h.readOnly);
+      })
       .catch(() => setIsDemo(false));
   }, []);
 
@@ -84,15 +88,28 @@ export default function App() {
         </a>
       </header>
 
-      {isDemo && (
+      {isDemo ? (
         <p className="demo-note">
           Demo with sample data. The real pipeline reads WhatsApp on my laptop every night — feedback you give here is
           kept until the demo server restarts.
         </p>
+      ) : (
+        readOnly && (
+          <p className="demo-note">
+            Real postings from my nightly WhatsApp scan, updated daily. To protect the people who posted them, message
+            text, links, contact details and group names are hidden.
+          </p>
+        )
       )}
 
       <StatsBar stats={stats} />
-      <FiltersBar filters={filters} groups={groups} onChange={setFilters} onReset={() => setFilters(DEFAULT_FILTERS)} />
+      <FiltersBar
+        filters={filters}
+        groups={groups}
+        showFeedback={!readOnly}
+        onChange={setFilters}
+        onReset={() => setFilters(DEFAULT_FILTERS)}
+      />
 
       {error && (
         <div className="error" role="alert">
@@ -106,7 +123,7 @@ export default function App() {
 
       <main className="job-list">
         {jobs.map((job) => (
-          <JobCard key={job.id} job={job} onFeedback={handleFeedback} />
+          <JobCard key={job.id} job={job} onFeedback={readOnly ? undefined : handleFeedback} />
         ))}
         {!loading && jobs.length === 0 && !error && (
           <div className="empty">No jobs match these filters. Try a lower minimum score or clear the search.</div>

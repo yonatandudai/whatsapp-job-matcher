@@ -3,7 +3,7 @@ import type { Feedback, Job } from "../types";
 
 interface Props {
   job: Job;
-  onFeedback: (job: Job, value: Feedback) => void;
+  onFeedback?: (job: Job, value: Feedback) => void; // omitted when read-only
 }
 
 function formatDate(iso: string): string {
@@ -16,6 +16,7 @@ function formatDate(iso: string): string {
 export function JobCard({ job, onFeedback }: Props) {
   const [expanded, setExpanded] = useState(false);
   const meta = [job.company, job.group, formatDate(job.postedAt)].filter(Boolean).join(" · ");
+  const hasActions = Boolean(job.text || job.link || onFeedback);
 
   return (
     <article className={`card score-${job.fitScore}`}>
@@ -38,40 +39,46 @@ export function JobCard({ job, onFeedback }: Props) {
         </div>
       </div>
 
-      {expanded && (
+      {expanded && job.text && (
         <pre className="card-text" dir="auto">
           {job.text}
         </pre>
       )}
 
-      <div className="card-actions">
-        <button type="button" className="link-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded ? "Hide post" : "Show post"}
-        </button>
-        {job.link && (
-          <a className="link-button" href={job.link} target="_blank" rel="noreferrer">
-            Open posting ↗
-          </a>
-        )}
-        <div className="feedback" role="group" aria-label="Was this match relevant?">
-          <button
-            type="button"
-            className={`fb fb-yes ${job.feedback === "relevant" ? "fb-active" : ""}`}
-            aria-pressed={job.feedback === "relevant"}
-            onClick={() => onFeedback(job, "relevant")}
-          >
-            👍 Relevant
-          </button>
-          <button
-            type="button"
-            className={`fb fb-no ${job.feedback === "not_relevant" ? "fb-active" : ""}`}
-            aria-pressed={job.feedback === "not_relevant"}
-            onClick={() => onFeedback(job, "not_relevant")}
-          >
-            👎 Not relevant
-          </button>
+      {hasActions && (
+        <div className="card-actions">
+          {job.text && (
+            <button type="button" className="link-button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+              {expanded ? "Hide post" : "Show post"}
+            </button>
+          )}
+          {job.link && (
+            <a className="link-button" href={job.link} target="_blank" rel="noreferrer">
+              Open posting ↗
+            </a>
+          )}
+          {onFeedback && (
+            <div className="feedback" role="group" aria-label="Was this match relevant?">
+              <button
+                type="button"
+                className={`fb fb-yes ${job.feedback === "relevant" ? "fb-active" : ""}`}
+                aria-pressed={job.feedback === "relevant"}
+                onClick={() => onFeedback(job, "relevant")}
+              >
+                👍 Relevant
+              </button>
+              <button
+                type="button"
+                className={`fb fb-no ${job.feedback === "not_relevant" ? "fb-active" : ""}`}
+                aria-pressed={job.feedback === "not_relevant"}
+                onClick={() => onFeedback(job, "not_relevant")}
+              >
+                👎 Not relevant
+              </button>
+            </div>
+          )}
         </div>
-      </div>
+      )}
     </article>
   );
 }

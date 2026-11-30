@@ -10,7 +10,7 @@ export interface Job {
   postedAt: string;
   fitScore: number;
   reason: string;
-  text: string;
+  text?: string; // hidden by the public read-only view
   link?: string;
   feedback: Feedback;
 }
