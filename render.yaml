@@ -1,0 +1,15 @@
+# Render Blueprint for the public dashboard demo (https://render.com).
+# One free web service serves both the API and the built React app.
+# Without MONGODB_URI it runs on the in-memory store with sample data.
+services:
+  - type: web
+    name: whatsapp-job-matcher-demo
+    runtime: node
+    plan: free
+    rootDir: dashboard
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 20.18.0

@@ -12,8 +12,9 @@ seen-messages.json
 backfill-matches.json
 logs/
 
-# --- Dependencies / tooling ---
+# --- Dependencies / build output / tooling ---
 node_modules/
+dist/
 .claude/
 .vscode/
 *.log

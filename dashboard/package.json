@@ -1,0 +1,21 @@
+{
+  "name": "job-matcher-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Web dashboard for WhatsApp Job Matcher: browse scored job matches, filter them, and give relevance feedback",
+  "type": "module",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "build": "npm --prefix client ci && npm --prefix client run build",
+    "seed": "node server/seed.js",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "express": "4.21.2",
+    "mongodb": "6.12.0"
+  }
+}

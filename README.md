@@ -16,6 +16,8 @@ full-stack developer. Reading them all by hand wasn't sustainable.
   digest sorted best fit first.
 - If something breaks (WhatsApp login expired, the model isn't running, a
   crash), it emails an alert instead of failing silently.
+- A **web dashboard** (React + Node.js + MongoDB) to browse matches, filter
+  them, and mark each one relevant or not — see [Dashboard](#dashboard).
 
 Example digest entry:
 
@@ -120,6 +122,36 @@ The eval earns its keep: its first run scored 19/20, and the one miss was a
 now excludes manual QA, with a [unit test](test/header-rules.test.js) to
 keep it that way. For comparison, before the scoring rework every posting
 in a real digest got the same 3/5 score.
+
+## Dashboard
+
+[`dashboard/`](dashboard/) is a full-stack web app for the matches:
+
+- **Frontend:** React + TypeScript (Vite) — job cards with fit scores,
+  filters (minimum score, group, free-text search including Hebrew, feedback
+  status), "relevant / not relevant" feedback with optimistic updates, and
+  right-to-left rendering for Hebrew postings.
+- **Backend:** Express REST API — `GET /api/jobs` with validated filters,
+  `PATCH /api/jobs/:id/feedback`, `GET /api/stats`, `GET /api/groups`.
+- **Storage:** behind a small store interface with two implementations —
+  **MongoDB** when `MONGODB_URI` is set, and an **in-memory store** seeded
+  with sample data otherwise. The public demo uses the in-memory store, so it
+  runs without a database (feedback resets when the server restarts).
+- **Tests:** API tests run the real Express app over HTTP
+  ([dashboard/test/](dashboard/test/)); CI also type-checks and builds the client.
+
+```bash
+cd dashboard
+npm install && npm run build   # installs and builds the React client too
+npm start                      # http://localhost:3001
+
+# development: API with auto-reload + Vite dev server with hot reload
+npm run dev                    # terminal 1
+cd client && npm run dev       # terminal 2 -> http://localhost:5173
+```
+
+Deployment: [render.yaml](render.yaml) deploys it as one free Render web
+service (API + built client).
 
 ## Setup
 

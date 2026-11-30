@@ -18,3 +18,22 @@ jobs:
           # The tests don't open WhatsApp Web, so skip the ~170MB Chromium download.
           PUPPETEER_SKIP_DOWNLOAD: "true"
       - run: npm test
+
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            dashboard/package-lock.json
+            dashboard/client/package-lock.json
+      - run: npm ci
+      - run: npm test
+      # Type-checks the React client and builds it
+      - run: npm run build
