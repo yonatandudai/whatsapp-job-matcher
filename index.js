@@ -8,6 +8,7 @@ import qrcode from "qrcode-terminal";
 import { classifyMessage } from "./classifier.js";
 import { sendJobEmail, sendDigestEmail } from "./mailer.js";
 import { listGroups, messageKey } from "./wa-groups.js";
+import { toDashboardJob, shouldSync, syncToDashboard } from "./dashboard-sync.js";
 
 const { Client, LocalAuth } = wwebjs;
 
@@ -83,6 +84,10 @@ client.on("message", async (msg) => {
 
     const text = msg.body || "";
     const result = await classifyMessage(text);
+
+    if (shouldSync(result)) {
+      await syncToDashboard(toDashboardJob({ key, text, groupName, timestamp: msg.timestamp, result }));
+    }
 
     if (result.relevant) {
       const job = {

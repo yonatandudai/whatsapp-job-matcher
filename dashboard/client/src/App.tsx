@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { fetchGroups, fetchJobs, fetchStats, sendFeedback } from "./api";
+import { fetchGroups, fetchHealth, fetchJobs, fetchStats, sendFeedback } from "./api";
 import type { Feedback, Filters, Job, Stats } from "./types";
 import { FiltersBar } from "./components/FiltersBar";
 import { JobCard } from "./components/JobCard";
@@ -25,6 +25,13 @@ export default function App() {
   const [groups, setGroups] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isDemo, setIsDemo] = useState(false);
+
+  useEffect(() => {
+    fetchHealth()
+      .then((h) => setIsDemo(h.store === "memory"))
+      .catch(() => setIsDemo(false));
+  }, []);
 
   const refreshStats = useCallback(() => {
     fetchStats().then(setStats).catch(() => setStats(null));
@@ -77,10 +84,12 @@ export default function App() {
         </a>
       </header>
 
-      <p className="demo-note">
-        Demo with sample data. The real pipeline reads WhatsApp on my laptop every night — feedback you give here is
-        kept until the demo server restarts.
-      </p>
+      {isDemo && (
+        <p className="demo-note">
+          Demo with sample data. The real pipeline reads WhatsApp on my laptop every night — feedback you give here is
+          kept until the demo server restarts.
+        </p>
+      )}
 
       <StatsBar stats={stats} />
       <FiltersBar filters={filters} groups={groups} onChange={setFilters} onReset={() => setFilters(DEFAULT_FILTERS)} />

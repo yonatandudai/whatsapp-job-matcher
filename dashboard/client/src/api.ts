@@ -22,6 +22,7 @@ export function fetchJobs(filters: Filters): Promise<Job[]> {
   return request<Job[]>(`/api/jobs?${params}`);
 }
 
+export const fetchHealth = () => request<{ ok: boolean; store: "memory" | "mongodb" }>("/api/health");
 export const fetchStats = () => request<Stats>("/api/stats");
 export const fetchGroups = () => request<string[]>("/api/groups");
 

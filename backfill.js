@@ -19,6 +19,7 @@ import qrcode from "qrcode-terminal";
 import { classifyMessage } from "./classifier.js";
 import { sendDigestEmail, sendAlertEmail } from "./mailer.js";
 import { listGroups, fetchGroupMessages, messageKey } from "./wa-groups.js";
+import { toDashboardJob, shouldSync, syncToDashboard, closeDashboardSync } from "./dashboard-sync.js";
 
 const DAILY = process.argv.includes("--daily");
 
@@ -107,7 +108,10 @@ async function shutdown(code) {
   if (shuttingDown) return;
   shuttingDown = true;
   try {
-    await Promise.race([client.destroy(), new Promise((r) => setTimeout(r, 15000))]);
+    await Promise.race([
+      Promise.allSettled([client.destroy(), closeDashboardSync()]),
+      new Promise((r) => setTimeout(r, 15000)),
+    ]);
   } catch (_) {
     // already closed / never opened
   }
@@ -323,6 +327,11 @@ async function run() {
       }
       consecutiveErrors = 0;
       classified++;
+
+      // Save every scored posting (not only matches) for the dashboard, if enabled.
+      if (shouldSync(result)) {
+        await syncToDashboard(toDashboardJob({ key: id, text, groupName, timestamp: msg.timestamp, result }));
+      }
 
       if (result.relevant) {
         matchCount++;

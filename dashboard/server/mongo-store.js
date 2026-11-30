@@ -18,8 +18,8 @@ export function toMongoQuery({ minScore, group, q, feedback }) {
   return query;
 }
 
-export async function createMongoStore(uri, dbName = "job-matcher") {
-  const client = new MongoClient(uri);
+export async function createMongoStore(uri, dbName = "job-matcher", clientOptions = {}) {
+  const client = new MongoClient(uri, clientOptions);
   await client.connect();
   const jobs = client.db(dbName).collection("jobs");
   await jobs.createIndex({ id: 1 }, { unique: true });
