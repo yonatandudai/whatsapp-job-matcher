@@ -12,6 +12,7 @@
     "list-groups": "node list-groups.js",
     "backfill": "node backfill.js",
     "daily": "node backfill.js --daily",
+    "fill-dashboard": "node backfill.js --fill-dashboard",
     "test": "node --test test/",
     "eval": "node eval/scoring-eval.js"
   },

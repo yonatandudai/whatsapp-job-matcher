@@ -9,6 +9,14 @@
 //                             last DAILY_MAX_AGE_DAYS days, regardless of
 //                             whether you've read them on your phone. Never
 //                             waits for a QR scan - emails you instead.
+//
+//   node backfill.js --fill-dashboard
+//                             One-time fill of the dashboard database with the
+//                             last FILL_DAYS days, including messages already
+//                             checked before. Saves to MongoDB only: no email,
+//                             and seen-messages.json is left alone. Skips
+//                             postings already in the database, so it can be
+//                             stopped and run again to continue.
 import "dotenv/config";
 import fs from "fs";
 import path from "path";
@@ -19,14 +27,27 @@ import qrcode from "qrcode-terminal";
 import { classifyMessage } from "./classifier.js";
 import { sendDigestEmail, sendAlertEmail } from "./mailer.js";
 import { listGroups, fetchGroupMessages, messageKey } from "./wa-groups.js";
-import { toDashboardJob, shouldSync, syncToDashboard, closeDashboardSync } from "./dashboard-sync.js";
+import {
+  toDashboardJob,
+  shouldSync,
+  syncToDashboard,
+  closeDashboardSync,
+  dashboardSyncEnabled,
+  dashboardJobIds,
+} from "./dashboard-sync.js";
 
 const DAILY = process.argv.includes("--daily");
 // Set by run-daily.cmd on its retry, so a second connection failure alerts.
 const LAST_ATTEMPT = process.argv.includes("--last-attempt");
+const FILL = process.argv.includes("--fill-dashboard");
 
-// In daily mode output goes to a log file, so prefix every line with a time.
-if (DAILY) {
+// Fill mode: how far back to go, and how many recent messages to look at per
+// group to cover that range.
+const FILL_DAYS = parseFloat(process.env.FILL_DAYS || "30");
+const FILL_FETCH_LIMIT = parseInt(process.env.FILL_FETCH_LIMIT || "3000", 10);
+
+// Daily and fill runs are long and unattended, so prefix every line with a time.
+if (DAILY || FILL) {
   for (const level of ["log", "warn", "error"]) {
     const orig = console[level].bind(console);
     console[level] = (...args) => orig(`[${new Date().toLocaleString("en-GB")}]`, ...args);
@@ -286,7 +307,7 @@ client.on("ready", async () => {
 });
 
 async function run() {
-  console.log(DAILY ? "Connected. Starting daily scan..." : "Connected. Starting backfill...");
+  console.log(`Connected. Starting ${DAILY ? "daily scan" : FILL ? "dashboard fill" : "backfill"}...`);
   console.log("(This only reads messages - it will not mark them as read.)\n");
 
   if (TARGET_GROUP_NAMES.length === 0) {
@@ -305,6 +326,8 @@ async function run() {
   }
 
   const groups = await listGroups(client);
+  if (FILL) return fillDashboard(groups);
+
   const allMatches = loadPendingMatches();
   if (allMatches.length > 0) {
     console.log(`Resuming: ${allMatches.length} match(es) saved from an interrupted run will be included.\n`);
@@ -418,6 +441,74 @@ async function run() {
   }
   fs.rmSync(MATCHES_FILE, { force: true }); // sent - don't resend next run
   console.log("Done. Check your inbox.");
+}
+
+// The scheduled run starts at 3:00 and needs WhatsApp to itself (one browser
+// session per login), so a fill run stops in the 15 minutes before it.
+function nearDailyRun(now = new Date()) {
+  return now.getHours() === 2 && now.getMinutes() >= 45;
+}
+
+async function fillDashboard(groups) {
+  if (!dashboardSyncEnabled()) {
+    throw new Error("MONGODB_URI isn't set in .env - there's no database to fill.");
+  }
+  const stored = await dashboardJobIds();
+  const minTimestamp = Date.now() / 1000 - FILL_DAYS * 86400;
+  console.log(`Filling the dashboard with the last ${FILL_DAYS} days (${stored.size} posting(s) already stored).`);
+  console.log("Saves to the database only - no emails, and the daily scan's progress isn't touched.\n");
+
+  let saved = 0;
+  let consecutiveErrors = 0;
+
+  for (const groupName of TARGET_GROUP_NAMES) {
+    const group = groups.find((g) => g.name === groupName);
+    if (!group) {
+      console.warn(`Group "${groupName}" not found - skipping.`);
+      continue;
+    }
+
+    console.log(`Fetching up to ${FILL_FETCH_LIMIT} messages from "${groupName}"...`);
+    const fetched = await fetchGroupMessages(client, group.id, FILL_FETCH_LIMIT);
+    const inRange = fetched.filter((m) => (m.timestamp || 0) >= minTimestamp);
+    const oldest = Math.min(...fetched.map((m) => m.timestamp || Infinity));
+    if (fetched.length >= FILL_FETCH_LIMIT && oldest >= minTimestamp) {
+      console.warn(`  All ${fetched.length} fetched messages are within range - raise FILL_FETCH_LIMIT to reach further back.`);
+    }
+    // Newest first, so if the run stops early the most useful postings are in.
+    const todo = inRange.filter((m) => !stored.has(messageKey(m))).reverse();
+    console.log(`  Got ${fetched.length} messages, ${inRange.length} from the last ${FILL_DAYS} days, ${todo.length} not stored yet.`);
+
+    let groupSaved = 0;
+    for (let i = 0; i < todo.length; i++) {
+      if (nearDailyRun()) {
+        console.log("\nStopping before the 3:00 AM daily run. Run `npm run fill-dashboard` again later to continue.");
+        return;
+      }
+      const msg = todo[i];
+      const text = msg.body || "";
+      const result = await classifyMessage(text);
+
+      if (result.error) {
+        if (++consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+          throw new Error(`Ollama failed ${MAX_CONSECUTIVE_ERRORS} times in a row (${result.errorMessage}). Run again to continue.`);
+        }
+        continue;
+      }
+      consecutiveErrors = 0;
+
+      if (shouldSync(result)) {
+        await syncToDashboard(toDashboardJob({ key: messageKey(msg), text, groupName, timestamp: msg.timestamp, result }));
+        if (!dashboardSyncEnabled()) throw new Error("Lost the connection to MongoDB. Run again to continue.");
+        saved++;
+        groupSaved++;
+      }
+      if ((i + 1) % 10 === 0) console.log(`  ...${i + 1}/${todo.length} checked, ${groupSaved} saved`);
+    }
+    console.log(`  Done with "${groupName}": ${groupSaved} posting(s) saved.\n`);
+  }
+
+  console.log(`Fill complete: ${saved} posting(s) added to the dashboard.`);
 }
 
 console.log("Connecting to WhatsApp...");

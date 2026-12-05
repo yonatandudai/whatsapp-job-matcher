@@ -52,6 +52,11 @@ export async function createMongoStore(uri, dbName = "job-matcher", clientOption
       return (await jobs.distinct("group")).sort();
     },
 
+    // Ids of all stored jobs (used by the scanner's fill mode to skip them).
+    async ids() {
+      return jobs.distinct("id");
+    },
+
     // Insert new jobs; existing ones (same id) are left untouched, so user
     // feedback is never overwritten by a re-import.
     async upsertMany(newJobs) {

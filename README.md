@@ -140,7 +140,8 @@ in a real digest got the same 3/5 score.
 - **Storage:** behind a small store interface with two implementations —
   **MongoDB** when `MONGODB_URI` is set, and an **in-memory store** seeded
   with sample data otherwise. The nightly scan writes every scored posting to
-  MongoDB Atlas ([dashboard-sync.js](dashboard-sync.js)).
+  MongoDB Atlas ([dashboard-sync.js](dashboard-sync.js)). `npm run fill-dashboard`
+  back-fills the last 30 days once (database only, no email, resumable).
 - **Privacy-safe public mode:** the postings come from private WhatsApp
   groups, so the public deployment (`PUBLIC_MODE=true`) wraps the store in a
   read-only view ([public-view.js](dashboard/server/public-view.js)). It returns

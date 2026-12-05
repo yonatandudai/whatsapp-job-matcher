@@ -55,6 +55,16 @@ export async function syncToDashboard(job) {
   }
 }
 
+// False if MONGODB_URI isn't set, or saving failed earlier in this run.
+export function dashboardSyncEnabled() {
+  return !disabled;
+}
+
+// Ids already stored, so a fill run can skip them. Throws if MongoDB is unreachable.
+export async function dashboardJobIds() {
+  return new Set(await (await getStore()).ids());
+}
+
 export async function closeDashboardSync() {
   if (!storePromise) return;
   try {
