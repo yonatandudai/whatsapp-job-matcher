@@ -4,6 +4,10 @@ A Node.js service that reads hi-tech job groups on WhatsApp, scores every
 posting against my CV with a **local LLM**, and emails me a ranked digest
 of the jobs worth applying to — every morning, unattended.
 
+**Live dashboard:** https://whatsapp-job-matcher-demo.onrender.com — real
+postings from the nightly scan, with personal details hidden. (Free hosting:
+the first load after a quiet period takes up to a minute while the server wakes up.)
+
 I built it because the job groups I follow post hundreds of messages a week
 in Hebrew and English, and most of them aren't relevant to a junior
 full-stack developer. Reading them all by hand wasn't sustainable.
