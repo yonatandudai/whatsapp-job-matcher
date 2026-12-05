@@ -22,6 +22,8 @@ import { listGroups, fetchGroupMessages, messageKey } from "./wa-groups.js";
 import { toDashboardJob, shouldSync, syncToDashboard, closeDashboardSync } from "./dashboard-sync.js";
 
 const DAILY = process.argv.includes("--daily");
+// Set by run-daily.cmd on its retry, so a second connection failure alerts.
+const LAST_ATTEMPT = process.argv.includes("--last-attempt");
 
 // In daily mode output goes to a log file, so prefix every line with a time.
 if (DAILY) {
@@ -57,6 +59,13 @@ const DAILY_MAX_AGE_DAYS = parseFloat(process.env.DAILY_MAX_AGE_DAYS || "3");
 
 // Safety net for unattended runs: give up after this long instead of hanging.
 const MAX_RUN_HOURS = parseFloat(process.env.MAX_RUN_HOURS || "4");
+
+// Daily mode: give up on connecting to WhatsApp after this long. On
+// 2026-11-30 WhatsApp Web hung while loading and the run sat idle for the full
+// MAX_RUN_HOURS. Now it exits with code 4, and run-daily.cmd starts one fresh
+// attempt (new browser); only a second failure emails an alert.
+const CONNECT_TIMEOUT_MINUTES = parseFloat(process.env.CONNECT_TIMEOUT_MINUTES || "15");
+const EXIT_CONNECT_TIMEOUT = 4;
 
 // Stop classifying after this many Ollama failures in a row (Ollama down).
 const MAX_CONSECUTIVE_ERRORS = 3;
@@ -139,6 +148,36 @@ if (DAILY) {
     await shutdown(3);
   }, MAX_RUN_HOURS * 60 * 60 * 1000).unref();
 }
+
+// Daily mode: WhatsApp must be ready within CONNECT_TIMEOUT_MINUTES.
+let connectTimer = null;
+async function connectionFailed(detail) {
+  if (started || shuttingDown) return;
+  console.error(`Couldn't connect to WhatsApp: ${detail}`);
+  if (LAST_ATTEMPT) {
+    await alert(
+      "Daily run couldn't connect to WhatsApp",
+      `The daily job scan couldn't connect to WhatsApp Web, twice in a row (${detail}). ` +
+        `Nothing was scanned this time; tomorrow's run will pick up the missed messages ` +
+        `(it looks back ${DAILY_MAX_AGE_DAYS} days). If this repeats, run \`npm run list-groups\` ` +
+        `in the project folder to check the WhatsApp login. See logs/daily.log for details.`
+    );
+    await shutdown(3);
+  } else {
+    console.error("Exiting so the launcher can retry with a fresh browser.");
+    await shutdown(EXIT_CONNECT_TIMEOUT);
+  }
+}
+if (DAILY) {
+  connectTimer = setTimeout(
+    () => connectionFailed(`not ready after ${CONNECT_TIMEOUT_MINUTES} minutes`),
+    CONNECT_TIMEOUT_MINUTES * 60 * 1000
+  );
+  connectTimer.unref();
+}
+
+client.on("loading_screen", (percent) => console.log(`Loading WhatsApp Web... ${percent}%`));
+client.on("authenticated", () => console.log("WhatsApp session restored."));
 
 client.on("qr", async (qr) => {
   if (DAILY) {
@@ -233,6 +272,7 @@ let started = false;
 client.on("ready", async () => {
   if (started) return;
   started = true;
+  clearTimeout(connectTimer);
   try {
     await run();
     await shutdown(0);
@@ -380,4 +420,9 @@ async function run() {
   console.log("Done. Check your inbox.");
 }
 
-client.initialize();
+console.log("Connecting to WhatsApp...");
+client.initialize().catch(async (err) => {
+  if (DAILY) return connectionFailed(err.message);
+  console.error("Couldn't start WhatsApp:", err.message);
+  await shutdown(1);
+});
