@@ -10,6 +10,7 @@ services:
     name: whatsapp-job-matcher-demo
     runtime: node
     plan: free
+    region: frankfurt # same region as the Atlas cluster (AWS eu-central-1)
     rootDir: dashboard
     buildCommand: npm ci && npm run build
     startCommand: npm start
