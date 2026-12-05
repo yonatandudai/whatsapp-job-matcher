@@ -14,7 +14,7 @@ function formatDate(iso: string): string {
 }
 
 export function JobCard({ job, onFeedback }: Props) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true); // full post visible, like the email digest
   const meta = [job.company, job.group, formatDate(job.postedAt)].filter(Boolean).join(" · ");
   const hasActions = Boolean(job.text || job.link || onFeedback);
 

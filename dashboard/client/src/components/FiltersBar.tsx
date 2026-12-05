@@ -38,7 +38,7 @@ export function FiltersBar({ filters, groups, showFeedback, onChange, onReset }:
       <input
         className="search"
         type="search"
-        placeholder={showFeedback ? "Search title, company, text…" : "Search title or reason…"}
+        placeholder="Search title, company, text…"
         aria-label="Search"
         dir="auto"
         value={filters.q}

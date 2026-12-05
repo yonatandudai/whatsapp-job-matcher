@@ -2,7 +2,7 @@
 # One free web service serves both the API and the built React app.
 #
 # It reads the real postings from MongoDB Atlas in PUBLIC_MODE: read-only, with
-# message text, links, contact details and group names hidden
+# phone numbers, emails and group names hidden
 # (dashboard/server/public-view.js). Give it a database user with READ-ONLY
 # rights. Without MONGODB_URI it falls back to the sample data.
 services:

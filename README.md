@@ -142,12 +142,12 @@ in a real digest got the same 3/5 score.
   with sample data otherwise. The nightly scan writes every scored posting to
   MongoDB Atlas ([dashboard-sync.js](dashboard-sync.js)). `npm run fill-dashboard`
   back-fills the last 30 days once (database only, no email, resumable).
-- **Privacy-safe public mode:** the postings come from private WhatsApp
-  groups, so the public deployment (`PUBLIC_MODE=true`) wraps the store in a
-  read-only view ([public-view.js](dashboard/server/public-view.js)). It returns
-  only an allowlist of fields (no message text or links), masks phone numbers,
-  emails and URLs, replaces group names with aliases and message ids with
-  hashes, searches only the visible fields so hidden text can't be probed, and
+- **Privacy-safe public mode:** the postings come from WhatsApp groups, so the
+  public deployment (`PUBLIC_MODE=true`) wraps the store in a read-only view
+  ([public-view.js](dashboard/server/public-view.js)). It returns only an
+  allowlist of fields, masks phone numbers and emails (while keeping links to
+  job pages intact), replaces group names with aliases and message ids with
+  hashes, searches only what it shows so masked details can't be probed, and
   connects with a read-only database user.
 - **Tests:** API tests run the real Express app over HTTP, including checks
   that planted contact details never appear in public responses

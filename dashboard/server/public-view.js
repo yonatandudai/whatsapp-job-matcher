@@ -1,27 +1,36 @@
 // Read-only, privacy-safe view of a job store, for the public deployment.
 //
-// The real postings come from private WhatsApp groups, so the public site
-// must never show what identifies the people in them. This wrapper:
-//   - returns only an allowlist of fields (no message text, no links),
-//   - masks phone numbers, emails and URLs left in titles and AI reasons,
+// The postings come from WhatsApp groups. The ones seen so far are automated
+// posts from public job boards, so the public site shows them much like the
+// email digest does - but with a safety net for anything a person might add:
+//   - returns only an allowlist of fields,
+//   - masks phone numbers and emails everywhere (links to job pages are kept),
 //   - replaces real group names with "Group 1", "Group 2", ...,
 //   - replaces message ids (which contain WhatsApp group ids) with hashes,
-//   - searches only the fields it shows, so the hidden text can't be probed,
+//   - searches only what it shows (after masking), so nothing hidden can be probed,
 //   - rejects feedback changes.
 import crypto from "crypto";
 import { matchesFilters } from "./jobs.js";
 
 const EMAIL = /[\w.+-]+@[\w-]+(\.[\w-]+)+/g;
-const URL_RE = /\bhttps?:\/\/\S+|\bwww\.\S+/gi;
+const URL_RE = /(\bhttps?:\/\/\S+|\bwww\.\S+)/gi;
 const PHONE_LIKE = /\+?\d[\d\s().-]{7,}\d/g;
 
+function maskContacts(s) {
+  return s
+    .replace(EMAIL, "[email]")
+    // A phone number has at least 9 digits; "2024-2025" or "3-5 years" doesn't.
+    .replace(PHONE_LIKE, (m) => (m.replace(/\D/g, "").length >= 9 ? "[phone]" : m));
+}
+
+// Masks phone numbers and emails, leaving links intact (long ids inside a
+// link, like an App Store app id, aren't phone numbers).
 export function redact(value) {
   if (typeof value !== "string") return value;
   return value
-    .replace(EMAIL, "[email]")
-    .replace(URL_RE, "[link]")
-    // A phone number has at least 9 digits; "2024-2025" or "3-5 years" doesn't.
-    .replace(PHONE_LIKE, (m) => (m.replace(/\D/g, "").length >= 9 ? "[phone]" : m));
+    .split(URL_RE)
+    .map((part, i) => (i % 2 === 1 ? part : maskContacts(part))) // odd parts are the URLs
+    .join("");
 }
 
 export function publicId(id) {
@@ -47,6 +56,8 @@ export function createPublicView(store) {
     };
     if (job.level) safe.level = redact(job.level);
     if (job.company) safe.company = redact(job.company);
+    if (job.text) safe.text = redact(job.text);
+    if (job.link) safe.link = job.link;
     return safe;
   }
 
@@ -61,7 +72,7 @@ export function createPublicView(store) {
         group = [...alias].find(([, a]) => a === filters.group)?.[0];
         if (!group) return [];
       }
-      // Search runs on the public fields only, after redaction.
+      // Search runs on the public fields only, after masking.
       const jobs = await store.list({ ...filters, group, q: "" });
       return jobs
         .map((job) => toPublicJob(job, alias))

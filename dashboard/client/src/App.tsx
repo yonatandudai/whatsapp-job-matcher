@@ -96,8 +96,8 @@ export default function App() {
       ) : (
         readOnly && (
           <p className="demo-note">
-            Real postings from my nightly WhatsApp scan, updated daily. To protect the people who posted them, message
-            text, links, contact details and group names are hidden.
+            Real postings from my nightly WhatsApp scan, updated daily. Phone numbers, emails and group names are
+            hidden.
           </p>
         )
       )}
