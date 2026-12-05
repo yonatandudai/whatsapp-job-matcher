@@ -38,11 +38,22 @@ function postingHeader(text) {
 
 // Student positions and internships: the candidate has graduated and wants a
 // full-time role. Matches "Intern"/"Internship" (not "Internal"), "Student",
-// and Hebrew סטודנט/ית, מתמחה, התמחות.
+// Hebrew סטודנט/ית, מתמחה, התמחות, and future graduation years (below).
 const STUDENT_OR_INTERN = /\bintern(ship)?s?\b|\bstudents?\b|סטודנט|מתמח|התמחות/i;
 
-function isStudentOrInternship({ title, level }) {
-  return /student|intern/i.test(level) || STUDENT_OR_INTERN.test(title);
+// A graduation year in the future ("Software Development Engineer - 2027")
+// means the role is for students who haven't graduated yet. These slipped
+// past the word rule above. Only years after the current one count, so a
+// past or current year (or any other number) doesn't trigger it.
+const YEAR = /(?<!\d)20\d{2}(?!\d)/g;
+
+function hasFutureGradYear(title, now = new Date()) {
+  const thisYear = now.getFullYear();
+  return (title.match(YEAR) || []).some((y) => Number(y) > thisYear);
+}
+
+function isStudentOrInternship({ title, level }, now = new Date()) {
+  return /student|intern/i.test(level) || STUDENT_OR_INTERN.test(title) || hasFutureGradYear(title, now);
 }
 
 // Junior QA / embedded: the candidate explicitly wants these at junior level,
