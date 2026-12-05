@@ -102,7 +102,7 @@ export default function App() {
         )
       )}
 
-      <StatsBar stats={stats} />
+      <StatsBar stats={stats} showFeedback={!readOnly} />
       <FiltersBar
         filters={filters}
         groups={groups}
