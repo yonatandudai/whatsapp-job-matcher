@@ -3,6 +3,7 @@ import express from "express";
 import fs from "fs";
 import path from "path";
 import { parseFilters, FEEDBACK_VALUES, ValidationError } from "./jobs.js";
+import { cleanJob } from "./post-text.js";
 
 export function createApp(store, { clientDir } = {}) {
   const app = express();
@@ -15,7 +16,7 @@ export function createApp(store, { clientDir } = {}) {
 
   app.get(
     "/api/jobs",
-    route(async (req, res) => res.json(await store.list(parseFilters(req.query))))
+    route(async (req, res) => res.json((await store.list(parseFilters(req.query))).map(cleanJob)))
   );
 
   app.get(
@@ -38,7 +39,7 @@ export function createApp(store, { clientDir } = {}) {
       }
       const job = await store.setFeedback(req.params.id, body.feedback);
       if (!job) return res.status(404).json({ error: "Job not found" });
-      res.json(job);
+      res.json(cleanJob(job));
     })
   );
 
