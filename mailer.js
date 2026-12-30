@@ -27,29 +27,38 @@ async function sendJobEmail(job) {
   });
 }
 
-async function sendDigestEmail(jobs) {
-  if (jobs.length === 0) return;
-
+function digestHtml(jobs) {
   // Best fit first
   const sorted = [...jobs].sort((a, b) => (b.fit_score || 0) - (a.fit_score || 0));
 
-  const sections = sorted
+  return sorted
     .map(
       (job) => `
       <h3>${escapeHtml(job.title || "Relevant posting")} ${fitStars(job.fit_score)}</h3>
       <p><b>Group:</b> ${escapeHtml(job.group)} &nbsp; <b>Time:</b> ${job.timestamp}</p>
-      <p><i>${escapeHtml(job.reason || "")}</i></p>
+      <p><i>${escapeHtml(job.reason || "")}</i></p>${locationsHtml(job.locations)}
       <pre style="white-space: pre-wrap; font-family: inherit;">${escapeHtml(job.text)}</pre>
       <hr/>
     `
     )
     .join("\n");
+}
+
+// One line per city, for a job posted in several (the text below is one city's).
+function locationsHtml(locations) {
+  if (!locations) return "";
+  const lines = locations.map(({ name, link }) => `<b>${escapeHtml(name)}:</b> ${escapeHtml(link)}`);
+  return `<p>${lines.join("<br/>")}</p>`;
+}
+
+async function sendDigestEmail(jobs) {
+  if (jobs.length === 0) return;
 
   await transporter.sendMail({
     from: process.env.GMAIL_USER,
     to: process.env.EMAIL_TO,
     subject: `Job digest: ${jobs.length} relevant posting(s)`,
-    html: sections,
+    html: digestHtml(jobs),
   });
 }
 
@@ -78,4 +87,4 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;");
 }
 
-export { sendJobEmail, sendDigestEmail, sendAlertEmail };
+export { sendJobEmail, sendDigestEmail, sendAlertEmail, digestHtml };

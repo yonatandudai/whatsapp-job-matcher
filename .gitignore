@@ -10,6 +10,7 @@ candidate-profile.txt
 # --- Runtime state ---
 seen-messages.json
 backfill-matches.json
+sent-jobs.json
 logs/
 
 # --- Dependencies / build output / tooling ---

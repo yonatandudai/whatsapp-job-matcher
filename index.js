@@ -7,6 +7,8 @@ import qrcode from "qrcode-terminal";
 
 import { classifyMessage } from "./classifier.js";
 import { sendJobEmail, sendDigestEmail } from "./mailer.js";
+import { mergeMatches } from "./digest-merge.js";
+import { openSentJobs } from "./sent-jobs.js";
 import { listGroups, messageKey } from "./wa-groups.js";
 import { toDashboardJob, shouldSync, syncToDashboard } from "./dashboard-sync.js";
 
@@ -97,6 +99,7 @@ client.on("message", async (msg) => {
         text,
         group: groupName,
         timestamp: new Date(msg.timestamp * 1000).toLocaleString(),
+        postedAt: new Date(msg.timestamp * 1000).toISOString(),
       };
 
       console.log(`Match found in "${groupName}": ${job.title}`);
@@ -123,8 +126,12 @@ if (DIGEST_INTERVAL_MINUTES > 0) {
     const toSend = pendingDigest;
     pendingDigest = [];
     try {
-      await sendDigestEmail(toSend);
-      console.log(`Sent digest with ${toSend.length} job(s).`);
+      const sentJobs = openSentJobs();
+      const jobs = sentJobs.unsent(mergeMatches(toSend));
+      if (jobs.length === 0) return; // all emailed recently
+      await sendDigestEmail(jobs);
+      sentJobs.markSent(jobs);
+      console.log(`Sent digest with ${jobs.length} job(s).`);
     } catch (err) {
       console.error("Failed to send digest:", err.message);
       // put them back so they're not lost

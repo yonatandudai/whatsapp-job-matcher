@@ -26,6 +26,8 @@ const { Client, LocalAuth } = wwebjs;
 import qrcode from "qrcode-terminal";
 import { classifyMessage } from "./classifier.js";
 import { sendDigestEmail, sendAlertEmail } from "./mailer.js";
+import { mergeMatches } from "./digest-merge.js";
+import { openSentJobs } from "./sent-jobs.js";
 import { listGroups, fetchGroupMessages, messageKey } from "./wa-groups.js";
 import {
   toDashboardJob,
@@ -405,6 +407,7 @@ async function run() {
           text,
           group: groupName,
           timestamp: new Date(msg.timestamp * 1000).toLocaleString("en-GB"),
+          postedAt: new Date(msg.timestamp * 1000).toISOString(),
         });
         savePendingMatches(allMatches);
         console.log(`  Match: ${result.title || "(untitled)"} (fit ${result.fit_score})`);
@@ -432,12 +435,24 @@ async function run() {
   }
 
   // Best fit first across the whole digest, not just within each email.
-  allMatches.sort((a, b) => (b.fit_score || 0) - (a.fit_score || 0));
-  console.log(`Sending digest email with ${allMatches.length} total match(es)...`);
+  const sentJobs = openSentJobs();
+  const merged = mergeMatches(allMatches);
+  const jobs = sentJobs.unsent(merged).sort((a, b) => (b.fit_score || 0) - (a.fit_score || 0));
+  if (jobs.length < merged.length) {
+    console.log(`Leaving out ${merged.length - jobs.length} job(s) already emailed recently.`);
+  }
+  if (jobs.length === 0) {
+    fs.rmSync(MATCHES_FILE, { force: true });
+    console.log("No new jobs to email.");
+    return;
+  }
+  console.log(`Sending digest email with ${jobs.length} job(s) from ${allMatches.length} total match(es)...`);
   // Gmail digests can get unwieldy if huge - split into chunks of 25.
   const CHUNK = 25;
-  for (let i = 0; i < allMatches.length; i += CHUNK) {
-    await sendDigestEmail(allMatches.slice(i, i + CHUNK));
+  for (let i = 0; i < jobs.length; i += CHUNK) {
+    const chunk = jobs.slice(i, i + CHUNK);
+    await sendDigestEmail(chunk);
+    sentJobs.markSent(chunk);
   }
   fs.rmSync(MATCHES_FILE, { force: true }); // sent - don't resend next run
   console.log("Done. Check your inbox.");

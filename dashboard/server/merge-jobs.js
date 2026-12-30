@@ -34,13 +34,14 @@ function describe(job) {
   return { job, keys, location };
 }
 
-// Returns arrays of { job, location }, one array per job, newest copy first.
-function groupCopies(jobs) {
+// Returns arrays of { job, keys, location }, one array per job, newest copy first.
+export function groupCopies(jobs) {
   const newestFirst = [...jobs].sort((a, b) => String(b.postedAt).localeCompare(String(a.postedAt)));
   const clusterByKey = new Map();
   const clusters = new Set();
 
-  for (const { keys, ...copy } of newestFirst.map(describe)) {
+  for (const copy of newestFirst.map(describe)) {
+    const { keys } = copy;
     // A copy can link two clusters (one by link, one by requirements).
     const matches = [...new Set(keys.map((k) => clusterByKey.get(k)).filter(Boolean))];
     const target = matches[0] ?? { copies: [], keys: [] };
@@ -60,7 +61,7 @@ function groupCopies(jobs) {
   );
 }
 
-function mergeCopies(copies) {
+export function mergeCopies(copies) {
   const newest = copies[0].job;
   // The LLM sometimes scores copies differently. Use the best score, so a good
   // match isn't hidden, with the reason that belongs to it.

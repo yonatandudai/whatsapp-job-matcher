@@ -17,7 +17,8 @@ full-stack developer. Reading them all by hand wasn't sustainable.
 - Reads messages from chosen WhatsApp groups (read-only, through WhatsApp Web).
 - Filters and scores each posting from 1 to 5 for fit with my background.
 - Every night at 3:00 AM, wakes the laptop, scans what's new, and emails a
-  digest sorted best fit first.
+  digest sorted best fit first. A job that gets reposted isn't emailed again
+  for 30 days.
 - If something breaks (WhatsApp login expired, the model isn't running, a
   crash), it emails an alert instead of failing silently.
 - A **web dashboard** (React + Node.js + MongoDB) to browse matches, filter
@@ -145,7 +146,7 @@ in a real digest got the same 3/5 score.
 - **One card per job:** the groups repost jobs, and post one copy per city.
   [merge-jobs.js](dashboard/server/merge-jobs.js) merges the copies when jobs
   are read (stored data is unchanged): the card links to each city's posting,
-  and feedback applies to every copy.
+  and feedback applies to every copy. The email digest uses the same rules.
 - **Privacy-safe public mode:** the postings come from WhatsApp groups, so the
   public deployment (`PUBLIC_MODE=true`) wraps the store in a read-only view
   ([public-view.js](dashboard/server/public-view.js)). It returns only an
