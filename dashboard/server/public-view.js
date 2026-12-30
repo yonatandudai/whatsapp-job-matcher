@@ -58,6 +58,7 @@ export function createPublicView(store) {
     if (job.company) safe.company = redact(job.company);
     if (job.text) safe.text = redact(job.text);
     if (job.link) safe.link = job.link;
+    if (job.locations) safe.locations = job.locations.map(({ name, link }) => ({ name: redact(name), link }));
     return safe;
   }
 

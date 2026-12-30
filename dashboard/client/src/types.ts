@@ -12,6 +12,7 @@ export interface Job {
   reason: string;
   text?: string; // hidden by the public read-only view
   link?: string;
+  locations?: { name: string; link: string }[]; // set when the job is open in several cities
   feedback: Feedback;
 }
 

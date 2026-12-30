@@ -52,11 +52,17 @@ export function JobCard({ job, onFeedback }: Props) {
               {expanded ? "Hide post" : "Show post"}
             </button>
           )}
-          {job.link && (
-            <a className="link-button" href={job.link} target="_blank" rel="noreferrer">
-              Open posting ↗
-            </a>
-          )}
+          {job.locations
+            ? job.locations.map(({ name, link }) => (
+                <a key={name} className="link-button" href={link} target="_blank" rel="noreferrer">
+                  Open posting: <bdi>{name}</bdi> ↗
+                </a>
+              ))
+            : job.link && (
+                <a className="link-button" href={job.link} target="_blank" rel="noreferrer">
+                  Open posting ↗
+                </a>
+              )}
           {onFeedback && (
             <div className="feedback" role="group" aria-label="Was this match relevant?">
               <button

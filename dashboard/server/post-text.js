@@ -43,5 +43,6 @@ export function cleanJob(job) {
   const out = { ...job };
   if (out.text) out.text = cleanPostText(out.text);
   if (out.link) out.link = stripTracking(out.link);
+  if (out.locations) out.locations = out.locations.map((l) => ({ ...l, link: stripTracking(l.link) }));
   return out;
 }

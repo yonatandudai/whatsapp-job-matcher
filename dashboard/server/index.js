@@ -8,6 +8,7 @@ import fs from "fs";
 import path from "path";
 import { createApp } from "./app.js";
 import { createMemoryStore } from "./memory-store.js";
+import { createMergedStore } from "./merge-jobs.js";
 import { createMongoStore } from "./mongo-store.js";
 import { createPublicView } from "./public-view.js";
 
@@ -19,7 +20,8 @@ const CLIENT_DIR = path.join(import.meta.dirname, "..", "client", "dist");
 const baseStore = process.env.MONGODB_URI
   ? await createMongoStore(process.env.MONGODB_URI, "job-matcher", {}, { readOnly: PUBLIC_MODE })
   : createMemoryStore(JSON.parse(fs.readFileSync(SAMPLE_FILE, "utf8")));
-const store = PUBLIC_MODE ? createPublicView(baseStore) : baseStore;
+const mergedStore = createMergedStore(baseStore); // reposts of a job show as one card
+const store = PUBLIC_MODE ? createPublicView(mergedStore) : mergedStore;
 
 const app = createApp(store, { clientDir: CLIENT_DIR });
 app.listen(PORT, () => {

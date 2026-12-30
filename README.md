@@ -142,6 +142,10 @@ in a real digest got the same 3/5 score.
   with sample data otherwise. The nightly scan writes every scored posting to
   MongoDB Atlas ([dashboard-sync.js](dashboard-sync.js)). `npm run fill-dashboard`
   back-fills the last 30 days once (database only, no email, resumable).
+- **One card per job:** the groups repost jobs, and post one copy per city.
+  [merge-jobs.js](dashboard/server/merge-jobs.js) merges the copies when jobs
+  are read (stored data is unchanged): the card links to each city's posting,
+  and feedback applies to every copy.
 - **Privacy-safe public mode:** the postings come from WhatsApp groups, so the
   public deployment (`PUBLIC_MODE=true`) wraps the store in a read-only view
   ([public-view.js](dashboard/server/public-view.js)). It returns only an

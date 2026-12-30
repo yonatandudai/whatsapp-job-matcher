@@ -35,7 +35,7 @@ export function matchesFilters(job, { minScore, group, q, feedback }) {
   if ((feedback === "relevant" || feedback === "not_relevant") && job.feedback !== feedback) return false;
   if (q) {
     const needle = q.toLowerCase();
-    const haystack = [job.title, job.company, job.reason, job.text].filter(Boolean).join("\n").toLowerCase();
+    const haystack = [job.title, job.company, job.reason, job.text, ...(job.locations ?? []).map((l) => l.name)].filter(Boolean).join("\n").toLowerCase();
     if (!haystack.includes(needle)) return false;
   }
   return true;
